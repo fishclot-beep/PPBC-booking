@@ -20,7 +20,7 @@ function Home() {
   const stamp = (value: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
   return <>
     <main className="app-shell">
-      <header className="topbar"><Link className="brand" href="/">◒ PPBC 籃球俱樂部</Link><nav><Link className="active" href="/">立即預約</Link><Link href="/my-bookings">我的預約</Link><Link href="/admin">管理後台</Link></nav></header>
+      <header className="topbar"><Link className="brand" href="/?view=member">◒ PPBC 籃球俱樂部</Link><nav><Link className="active" href="/?view=member">立即預約</Link><Link href="/my-bookings">我的預約</Link><Link href="/admin">管理後台</Link></nav></header>
       <section className="hero"><p className="eyebrow">ONLINE BOOKING</p><h1>選擇場次，<em>立即報名。</em></h1><p>顯示未來 7 天、由管理員開放的預約場次。</p></section>
       <section className="booking-card"><h2>近期可預約場次</h2><div className="session-list">
         {items.length === 0 ? <div className="empty-selection">未來 7 天尚未開放任何預約場次。</div> : items.map((session) => {

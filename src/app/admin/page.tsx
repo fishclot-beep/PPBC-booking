@@ -117,7 +117,7 @@ function AdminDashboard() {
   const upcomingSessions = monthRules.filter((rule) => new Date(rule.starts_at) >= new Date(`${today}T00:00:00+08:00`)).slice(0, 20);
   const expectedAmount = (session: Session) => Number(session.price_amount) * (session.price_type === "per_person" ? session.booked_seats : 1);
   return <main className={styles.page}>
-    <header className={styles.header}><Link href="/" className={styles.brand}>◒ {venueName}</Link><span>管理員後台</span></header>
+    <header className={styles.header}><Link href="/?view=member" className={styles.brand}>◒ {venueName}</Link><Link href="/?view=member">會員預約頁面</Link></header>
     <section className={styles.intro}><p>ADMIN DASHBOARD</p><h1>場館管理中心</h1><span>所有後台異動會直接寫入 PostgreSQL 資料庫。</span></section>
     <nav className={styles.tabs} aria-label="管理功能"><Link href="/admin/accounts" className={styles.tabLink}>記帳管理</Link>{([ ["overview", "營運看板"], ["venue", "場館與時段"], ["admins", "管理人員"], ["members", "會員名單"] ] as [Tab, string][]).map(([key, label]) => <button key={key} className={tab === key ? styles.activeTab : ""} onClick={() => { setTab(key); setNotice(""); setError(""); }}>{label}</button>)}<Link href="/admin/notifications" className={styles.notificationLink}>通知綁定</Link></nav>
     {notice && <p className={styles.notice}>{notice}</p>}{error && <p className={styles.error}>{error}</p>}

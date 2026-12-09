@@ -32,12 +32,16 @@ export function LineLoginGate({ children }: { children: ReactNode }) {
         const idToken = liff.getIDToken(); if (!idToken) throw new Error("未取得 LINE ID Token。請確認 LIFF 已啟用 openid scope。");
         const response = await fetch("/api/auth/line", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }) });
         if (!response.ok) { const payload = await response.json(); throw new Error(payload.error ?? "LINE 登入失敗。"); }
+        const { member } = await response.json();
         const returnPath = sessionStorage.getItem("sports-booking-return-path");
         if (returnPath && returnPath !== `${window.location.pathname}${window.location.search}`) {
           sessionStorage.removeItem("sports-booking-return-path");
           window.location.replace(returnPath); return;
         }
         sessionStorage.removeItem("sports-booking-return-path");
+        if (member?.role === "admin" && window.location.pathname === "/" && new URLSearchParams(window.location.search).get("view") !== "member") {
+          window.location.replace("/admin"); return;
+        }
         setState("ready");
       } catch (error) { setMessage(error instanceof Error ? error.message : "LINE 登入失敗。"); setState("error"); }
     };
