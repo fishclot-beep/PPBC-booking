@@ -7,7 +7,7 @@ import styles from "../page.module.css";
 type Row={id:string;entry_date:string;sport:string;court:string|null;start_time:string;end_time:string;amount:string;unit_fee:number|null;player_count:number|null;seasonal_count:number|null;seasonal_fee:string|null;note:string;creator:string};
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date());
 const formatDate=(value:string,nextDay=false)=>{const date=new Date(`${value}T00:00:00Z`); if(nextDay) date.setUTCDate(date.getUTCDate()+1); return new Intl.DateTimeFormat('zh-TW',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit',weekday:'long'}).format(date)};
-const initial=()=>({date:today(),sport:'basketball',court:'full',start:'',end:'',amount:'',unitFee:'250',playerCount:'20',seasonalCount:'0',seasonalFee:'0',note:''});
+const initial=()=>({date:today(),sport:'basketball',court:'full',start:'',end:'',amount:'',unitFee:'250',playerCount:'20',seasonalCount:'0',seasonalFee:'190',note:''});
 function TimeField({label,value,onChange}:{label:string;value:string;onChange:(value:string)=>void}) {
  const [custom,setCustom]=useState(Boolean(value && !value.endsWith(':00')));
  return <label className={styles.field}>{label}<select required value={custom?'custom':value} onChange={e=>{if(e.target.value==='custom'){setCustom(true);onChange('')}else{setCustom(false);onChange(e.target.value)}}}><option value="">請選擇時間</option>{Array.from({length:24},(_,hour)=>`${String(hour).padStart(2,'0')}:00`).map(time=><option key={time} value={time}>{time}</option>)}<option value="custom">其他時間（手動輸入）</option></select>{custom&&<input aria-label={`${label}（其他時間）`} type="time" required value={value} onChange={e=>onChange(e.target.value)}/>}</label>;
