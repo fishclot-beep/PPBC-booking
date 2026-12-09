@@ -60,7 +60,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  try { await requireAdmin(); const { id } = await request.json(); if (typeof id !== "string") return NextResponse.json({ error: "場次 ID 無效。" }, { status: 400 }); await db()`DELETE FROM booking_sessions WHERE id=${id}`; return new NextResponse(null, { status: 204 }); }
+  try { await requireAdmin(); const { id } = await request.json(); if (typeof id !== "string") return NextResponse.json({ error: "場次 ID 無效。" }, { status: 400 }); const rows = await db()`DELETE FROM booking_sessions WHERE id=${id} AND closed_at IS NULL RETURNING id`; if (!rows.length) return NextResponse.json({ error: "場次不存在或已結案，無法刪除。" }, { status: 409 }); return new NextResponse(null, { status: 204 }); }
   catch (error) { return fail(error); }
 }
 
