@@ -1,0 +1,1 @@
+{ "crons": [{ "path": "/api/cron/cleanup-screenshots", "schedule": "0 19 * * *" }] }
