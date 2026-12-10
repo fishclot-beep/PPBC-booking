@@ -5,6 +5,7 @@
 .venueColumn>form{display:none}
 .tabLink{display:flex;align-items:center;background:transparent;border:0;color:#627169;padding:12px 14px;font-weight:700;white-space:nowrap;text-decoration:none}
 .feePresets{display:flex;flex-wrap:wrap;gap:5px}.feePresets button{border:1px solid #d2d9d4;border-radius:7px;background:white;color:#216c55;padding:6px 8px;font-size:12px;font-weight:700}
+.durationPicker{margin-top:14px;color:#4c5d55;font-size:13px;font-weight:700}.durationPicker div{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.durationPicker button{border:1px solid #cbe0d4;border-radius:7px;background:#fff;color:#216c55;padding:8px 12px;font:inherit}
 .metricMonth{display:flex;align-items:center;gap:8px;margin-top:8px;color:#627169;font-size:12px}.metricMonth input{min-width:0;max-width:100%;border:1px solid #dbe1d9;border-radius:7px;background:white;color:#13231d;padding:5px;font:inherit}
 .chargeOptions{display:flex;flex-wrap:wrap;gap:16px;margin:18px 0 0;padding:12px;border:1px solid #dbe1d9;border-radius:8px}.chargeOptions legend{font-size:13px;font-weight:700;color:#4c5d55}.chargeOptions label{display:flex;align-items:center;gap:5px}
 .accountTimeFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:400px}.accountTimeFields .field{min-width:0}.accountTimeFields select,.accountTimeFields input{width:100%;min-width:0}
