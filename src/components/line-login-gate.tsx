@@ -16,11 +16,27 @@ export function LineLoginGate({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
+    let cancelled = false;
+    let script: HTMLScriptElement | undefined;
     // A LIFF ID is public by design. The fallback keeps this production app functional
     // if Vercel has not yet rebuilt after its public environment variable was added.
     const liffId = process.env.NEXT_PUBLIC_LINE_LIFF_ID || "2010876193-eoCnYlYX";
     if (!liffId) { setMessage("LINE LIFF 尚未設定。請在 .env.local 填入 NEXT_PUBLIC_LINE_LIFF_ID。 "); setState("error"); return; }
-    const script = document.createElement("script"); script.src = "https://static.line-scdn.net/liff/edge/2/sdk.js"; script.async = true;
+    const proceed = (role: string) => {
+      const returnPath = sessionStorage.getItem("sports-booking-return-path");
+      if (returnPath && returnPath !== `${window.location.pathname}${window.location.search}`) {
+        sessionStorage.removeItem("sports-booking-return-path");
+        window.location.replace(returnPath); return;
+      }
+      sessionStorage.removeItem("sports-booking-return-path");
+      if (role === "admin" && window.location.pathname === "/" && new URLSearchParams(window.location.search).get("view") !== "member") {
+        window.location.replace("/admin"); return;
+      }
+      setState("ready");
+    };
+    const loadLine = () => {
+    if (cancelled) return;
+    script = document.createElement("script"); script.src = "https://static.line-scdn.net/liff/edge/2/sdk.js"; script.async = true;
     script.onload = async () => {
       try {
         const liff = window.liff; if (!liff) throw new Error("LIFF SDK 載入失敗。");
@@ -33,20 +49,21 @@ export function LineLoginGate({ children }: { children: ReactNode }) {
         const response = await fetch("/api/auth/line", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }) });
         if (!response.ok) { const payload = await response.json(); throw new Error(payload.error ?? "LINE 登入失敗。"); }
         const { member } = await response.json();
-        const returnPath = sessionStorage.getItem("sports-booking-return-path");
-        if (returnPath && returnPath !== `${window.location.pathname}${window.location.search}`) {
-          sessionStorage.removeItem("sports-booking-return-path");
-          window.location.replace(returnPath); return;
-        }
-        sessionStorage.removeItem("sports-booking-return-path");
-        if (member?.role === "admin" && window.location.pathname === "/" && new URLSearchParams(window.location.search).get("view") !== "member") {
-          window.location.replace("/admin"); return;
-        }
-        setState("ready");
+        if (!cancelled) proceed(member?.role);
       } catch (error) { setMessage(error instanceof Error ? error.message : "LINE 登入失敗。"); setState("error"); }
     };
     script.onerror = () => { setMessage("無法載入 LINE LIFF SDK。"); setState("error"); };
-    document.head.appendChild(script); return () => script.remove();
+    document.head.appendChild(script);
+    };
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("code") || params.has("state") || params.has("liff.state") || params.has("liff.referrer")) loadLine();
+    else void fetch("/api/auth/me", { cache: "no-store" }).then(async response => {
+      if (cancelled) return;
+      if (response.ok) { const member = await response.json(); if (!cancelled) proceed(member.role); return; }
+      if (response.status === 401 || response.status === 403) { loadLine(); return; }
+      throw new Error("暫時無法確認登入狀態，請稍後再試。");
+    }).catch(() => { if (!cancelled) { setMessage("暫時無法確認登入狀態，請檢查網路後重試。"); setState("error"); } });
+    return () => { cancelled = true; script?.remove(); };
   }, []);
 
   if (state === "ready") return <>{children}</>;
