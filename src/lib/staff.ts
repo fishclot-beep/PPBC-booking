@@ -5,6 +5,7 @@ export async function ensureStaffSchema() {
   await sql`SELECT pg_advisory_xact_lock(hashtext('ppbc_staff_schema_v1'))`;
   await sql`CREATE TABLE IF NOT EXISTS staff_employees (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, member_id uuid UNIQUE REFERENCES members(id), binding_hash text, binding_expires_at timestamptz, created_at timestamptz NOT NULL DEFAULT now())`;
   await sql`CREATE TABLE IF NOT EXISTS staff_shifts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), staff_id uuid NOT NULL REFERENCES staff_employees(id), starts_at timestamptz NOT NULL, ends_at timestamptz NOT NULL, note text NOT NULL DEFAULT '', created_by uuid NOT NULL REFERENCES members(id), created_at timestamptz NOT NULL DEFAULT now(), CHECK (ends_at>starts_at))`;
+  await sql`ALTER TABLE staff_shifts ADD COLUMN IF NOT EXISTS hourly_rate numeric(10,2) CHECK (hourly_rate >= 0)`;
  }).then(()=>undefined).catch(error=>{schemaReady=undefined;throw error});
  return schemaReady;
 }
