@@ -1,4 +1,5 @@
 "use client";
+import { adminFetch } from "@/lib/admin-feedback";
 
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
@@ -46,7 +47,7 @@ function AdminDashboard() {
   const calendarDays = useMemo(() => Array.from({ length: monthRange.firstWeekday + monthRange.lastDay }, (_, index) => index < monthRange.firstWeekday ? null : `${calendarMonth}-${String(index - monthRange.firstWeekday + 1).padStart(2, "0")}`), [calendarMonth, monthRange]);
 
   const request = async <T,>(url: string, options?: RequestInit): Promise<T> => {
-    const response = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) } });
+    const response = await adminFetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options?.headers ?? {}) } });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
       throw new Error(payload.error ?? "操作失敗，請稍後再試。");
@@ -67,15 +68,15 @@ function AdminDashboard() {
   useEffect(() => { if (!accessDenied) void request<Session[]>(`/api/admin/sessions?date=${selectedDate}`).then(setRules).catch((issue) => setError(issue.message)); }, [selectedDate, accessDenied]);
   useEffect(() => { if (!accessDenied) void request<Session[]>("/api/admin/sessions?all=1").then(setAllSessions).catch((issue) => setError(issue.message)); }, [accessDenied]);
   useEffect(() => { if (!accessDenied) void request<Session[]>(`/api/admin/sessions?month=${calendarMonth}`).then(setMonthRules).catch((issue) => setError(issue.message)); }, [calendarMonth, accessDenied]);
-  useEffect(() => { if (!accessDenied) void fetch("/api/admin/maintenance/optimize", { method: "POST" }); }, [accessDenied]);
+  useEffect(() => { if (!accessDenied) void adminFetch("/api/admin/maintenance/optimize", { method: "POST" }); }, [accessDenied]);
   const saveVenue = async (event: FormEvent) => {
     event.preventDefault(); setError("");
-    try { const result = await request<{ display_name: string }>("/api/admin/venue", { method: "PUT", body: JSON.stringify({ displayName: venueName }) }); setVenueName(result.display_name); setNotice("場館名稱已儲存。"); }
+    try { const result = await request<{ display_name: string }>("/api/admin/venue", { method: "PUT", body: JSON.stringify({ displayName: venueName }) }); setVenueName(result.display_name);  }
     catch (issue) { setError(issue instanceof Error ? issue.message : "儲存失敗"); }
   };
   const addAdmin = async (event: FormEvent) => {
     event.preventDefault(); setError("");
-    try { const admin = await request<Admin>("/api/admin/admins", { method: "POST", body: JSON.stringify({ displayName: newAdmin.name, lineUserId: newAdmin.line }) }); setAdmins((current) => [...current, admin]); setNewAdmin({ name: "", line: "" }); setNotice("管理人員已新增並寫入資料庫。"); }
+    try { const admin = await request<Admin>("/api/admin/admins", { method: "POST", body: JSON.stringify({ displayName: newAdmin.name, lineUserId: newAdmin.line }) }); setAdmins((current) => [...current, admin]); setNewAdmin({ name: "", line: "" });  }
     catch (issue) { setError(issue instanceof Error ? issue.message : "新增失敗"); }
   };
   const formatTime = (value: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
@@ -91,23 +92,23 @@ function AdminDashboard() {
         capacity: Number(closure.capacity), priceType: closure.priceType, priceAmount: Number(closure.priceAmount || 0),
       }) });
       setRules(await request<Session[]>(`/api/admin/sessions?date=${selectedDate}`));
-      setNotice("預約場次已建立。");
+
     } catch (issue) { setError(issue instanceof Error ? issue.message : "時段更新失敗"); }
   };
   const removeRule = async (rule: Session) => {
     setError(""); setNotice("");
-    try { await request("/api/admin/sessions", { method: "DELETE", body: JSON.stringify({ id: rule.id }) }); setRules((current) => current.filter((item) => item.id !== rule.id)); setMonthRules((current) => current.filter((item) => item.id !== rule.id)); setAllSessions((current) => current.filter((item) => item.id !== rule.id)); setNotice("場次已刪除。"); }
+    try { await request("/api/admin/sessions", { method: "DELETE", body: JSON.stringify({ id: rule.id }) }); setRules((current) => current.filter((item) => item.id !== rule.id)); setMonthRules((current) => current.filter((item) => item.id !== rule.id)); setAllSessions((current) => current.filter((item) => item.id !== rule.id));  }
     catch (issue) { setError(issue instanceof Error ? issue.message : "時段更新失敗"); }
   };
   const updateSession = async (data: Record<string, unknown>) => {
     const updated = await request<Session>("/api/admin/sessions", { method: "PATCH", body: JSON.stringify(data) });
     const replace = (items: Session[]) => items.map((item) => item.id === updated.id ? { ...item, ...updated } : item);
-    setRules(replace); setMonthRules(replace); setAllSessions(replace); setEditingSession(null); setNotice("場次內容已更新。");
+    setRules(replace); setMonthRules(replace); setAllSessions(replace); setEditingSession(null);
   };
   const viewReservations = async (session: Session) => { setViewingSession(session); setReservations(await request<Reservation[]>(`/api/admin/sessions/${session.id}/reservations`)); };
-  const cancelReservation = async (reservationId: string) => { if (!viewingSession) return; const seatsToRemove = reservations.find((item) => item.id === reservationId)?.seats ?? 0; await request(`/api/admin/sessions/${viewingSession.id}/reservations`, { method: "DELETE", body: JSON.stringify({ reservationId }) }); setReservations((current) => current.filter((item) => item.id !== reservationId)); setRules((current) => current.map((item) => item.id === viewingSession.id ? { ...item, booked_seats: Math.max(0, item.booked_seats - seatsToRemove) } : item)); setNotice("會員預約已取消。"); };
-  const closeSession = async (session: Session) => { const value = Number(collectedAmounts[session.id] ?? ""); if (!Number.isFinite(value) || value < 0) { setError("請輸入有效的實收金額。"); return; } const updated = await request<Session>("/api/admin/sessions", { method: "PATCH", body: JSON.stringify({ id: session.id, actualCollected: value, collectorId: collectors[session.id] }) }); setMonthRules((current) => current.map((item) => item.id === session.id ? { ...item, ...updated } : item)); setAllSessions((current) => current.map((item) => item.id === session.id ? { ...item, ...updated, closed_by_name: collectors[session.id] ? admins.find((admin) => admin.id === collectors[session.id])?.display_name : item.closed_by_name } : item)); setNotice("此場次已結案。 "); };
-  const reopenSession = async (session: Session) => { const updated = await request<Session>("/api/admin/sessions", { method: "PATCH", body: JSON.stringify({ id: session.id, reopen: true }) }); setAllSessions((current) => current.map((item) => item.id === session.id ? { ...item, ...updated, closed_by_name: null } : item)); setNotice("場次已取消結案，已回到待結案。 "); };
+  const cancelReservation = async (reservationId: string) => { if (!viewingSession) return; const seatsToRemove = reservations.find((item) => item.id === reservationId)?.seats ?? 0; await request(`/api/admin/sessions/${viewingSession.id}/reservations`, { method: "DELETE", body: JSON.stringify({ reservationId }) }); setReservations((current) => current.filter((item) => item.id !== reservationId)); setRules((current) => current.map((item) => item.id === viewingSession.id ? { ...item, booked_seats: Math.max(0, item.booked_seats - seatsToRemove) } : item));  };
+  const closeSession = async (session: Session) => { const value = Number(collectedAmounts[session.id] ?? ""); if (!Number.isFinite(value) || value < 0) { setError("請輸入有效的實收金額。"); return; } const updated = await request<Session>("/api/admin/sessions", { method: "PATCH", body: JSON.stringify({ id: session.id, actualCollected: value, collectorId: collectors[session.id] }) }); setMonthRules((current) => current.map((item) => item.id === session.id ? { ...item, ...updated } : item)); setAllSessions((current) => current.map((item) => item.id === session.id ? { ...item, ...updated, closed_by_name: collectors[session.id] ? admins.find((admin) => admin.id === collectors[session.id])?.display_name : item.closed_by_name } : item));  };
+  const reopenSession = async (session: Session) => { const updated = await request<Session>("/api/admin/sessions", { method: "PATCH", body: JSON.stringify({ id: session.id, reopen: true }) }); setAllSessions((current) => current.map((item) => item.id === session.id ? { ...item, ...updated, closed_by_name: null } : item));  };
 
   if (accessDenied) return <main className={styles.loginPage}><section className={styles.loginCard}><p>LINE ADMIN</p><h1>尚未取得後台權限</h1><span>您已使用 LINE 登入，但此 LINE 帳號尚未被設定為管理員。請由既有管理員在會員名單中授權。</span>{error && <p className={styles.error}>{error}</p>}<p><Link href="/staff">員工請至班表查看頁面</Link></p></section></main>;
 
@@ -149,7 +150,7 @@ function SessionEditor({ session, onCancel, onSave }: { session: Session; onCanc
 function Operations({ sessions, admins, values, collectors, setValues, setCollectors, closeSession, removeSession, reopenSession, expectedAmount }: { sessions: Session[]; admins: Admin[]; values: Record<string, string>; collectors: Record<string, string>; setValues: (value: Record<string, string>) => void; setCollectors: (value: Record<string, string>) => void; closeSession: (session: Session) => void; removeSession: (session: Session) => void; reopenSession: (session: Session) => void; expectedAmount: (session: Session) => number }) {
   const [selectedMonth, setSelectedMonth] = useState(() => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit' }).format(new Date()));
   const [summary, setSummary] = useState<{total:string;missing:number}|null>(null); const [summaryError, setSummaryError] = useState('');
-  useEffect(() => { const controller=new AbortController(); setSummary(null); setSummaryError(''); if(!selectedMonth) return () => controller.abort(); fetch(`/api/admin/accounts?summary=1&month=${encodeURIComponent(selectedMonth)}`,{signal:controller.signal,cache:'no-store'}).then(async response=>{if(!response.ok) throw new Error('無法讀取記帳金額'); return response.json()}).then(setSummary).catch(error=>{if(error.name!=='AbortError') setSummaryError('無法讀取記帳金額，請稍後重新整理。')}); return () => controller.abort(); },[selectedMonth]);
+  useEffect(() => { const controller=new AbortController(); setSummary(null); setSummaryError(''); if(!selectedMonth) return () => controller.abort(); adminFetch(`/api/admin/accounts?summary=1&month=${encodeURIComponent(selectedMonth)}`,{signal:controller.signal,cache:'no-store'}).then(async response=>{if(!response.ok) throw new Error('無法讀取記帳金額'); return response.json()}).then(setSummary).catch(error=>{if(error.name!=='AbortError') setSummaryError('無法讀取記帳金額，請稍後重新整理。')}); return () => controller.abort(); },[selectedMonth]);
   const open = sessions.filter((session) => !session.closed_at); const closed = sessions.filter((session) => session.closed_at); const received = closed.reduce((sum, session) => sum + Number(session.actual_collected ?? 0), 0); const stamp = (v: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(v));
   return <><section className={styles.metrics}><article><span>未結案場次</span><strong>{open.length}</strong><small>等待收款或結案</small></article><article><span>累積應收</span><label className={styles.metricMonth}>選擇月份<input aria-label="累積應收月份" type="month" value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} /></label><strong>{summary ? `NT$ ${Number(summary.total).toLocaleString('zh-TW', { maximumFractionDigits: 2 })}` : '—'}</strong><small>{summaryError || (!selectedMonth ? '請選擇月份' : !summary ? '讀取記帳金額中…' : summary.missing ? `記帳應收合計；${summary.missing} 筆舊紀錄缺少應收資料，未納入` : '記帳管理的當月應收合計')}</small></article><article><span>已收金額</span><strong>NT$ {received}</strong><small>{closed.length} 個已結案場次</small></article></section><section className={styles.panel}><div className={styles.panelTitle}><div><p>SETTLEMENT</p><h2>待結案場次</h2></div></div><div className={styles.ruleList}>{open.length === 0 ? <p className={styles.help}>目前沒有待結案場次。</p> : open.map((session) => <div className={styles.settlementRow} key={session.id}><div><strong>{stamp(session.starts_at)}・{session.title}</strong><small>{session.booked_seats} 人預約・應收 NT$ {expectedAmount(session)}</small></div><label>收款人<select value={collectors[session.id] ?? ""} onChange={(event) => setCollectors({ ...collectors, [session.id]: event.target.value })}><option value="">目前登入管理員</option>{admins.map((admin) => <option value={admin.id} key={admin.id}>{admin.display_name}</option>)}</select></label><label>實收<input type="number" min="0" placeholder="金額" value={values[session.id] ?? ""} onChange={(event) => setValues({ ...values, [session.id]: event.target.value })} /></label><button className={styles.primaryButton} type="button" onClick={() => closeSession(session)}>結案</button><button type="button" onClick={() => { if (window.confirm(`確定刪除「${session.title}」（${stamp(session.starts_at)}）？此場次與相關會員預約及異動紀錄都會永久刪除，無法復原。`)) void removeSession(session); }}>刪除場次</button></div>)}</div></section><section className={styles.panel}><div className={styles.panelTitle}><div><p>COMPLETED</p><h2>已結案紀錄</h2></div></div><div className={styles.ruleList}>{closed.length === 0 ? <p className={styles.help}>尚無已結案場次。</p> : closed.map((session) => <div className={styles.ruleRow} key={session.id}><div><strong>{stamp(session.starts_at)}・{session.title}</strong><small>應收 NT$ {expectedAmount(session)}・實收 NT$ {session.actual_collected}</small></div><span className={styles.statusPill}>已結案</span></div>)}</div></section></>;
 }
@@ -161,7 +162,7 @@ function SettlementHistory({ sessions, reopenSession, expectedAmount }: { sessio
 
 function ReservationAudit({ sessions }: { sessions: Session[] }) {
   const [selected, setSelected] = useState(""); const [events, setEvents] = useState<{ id: string; display_name: string; seats: number; event_type: string; created_at: string }[]>([]);
-  useEffect(() => { if (!selected) { setEvents([]); return; } void fetch(`/api/admin/sessions/${selected}/history`).then((response) => response.json()).then(setEvents); }, [selected]);
+  useEffect(() => { if (!selected) { setEvents([]); return; } void adminFetch(`/api/admin/sessions/${selected}/history`).then((response) => response.json()).then(setEvents); }, [selected]);
   const stamp = (value: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
   return <section className={styles.panel}><div className={styles.panelTitle}><div><p>BOOKING ACTIVITY</p><h2>會員預約異動紀錄</h2></div></div><label className={styles.field}>選擇待結案場次<select value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">請選擇場次</option>{sessions.map((session) => <option value={session.id} key={session.id}>{session.title}・{new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric" }).format(new Date(session.starts_at))}</option>)}</select></label><div className={styles.ruleList}>{selected && events.length === 0 ? <p className={styles.help}>此場次尚無預約紀錄。</p> : events.map((event) => <div className={styles.ruleRow} key={event.id}><div><strong>{event.display_name}・{event.event_type === "created" ? "首次預約" : event.event_type === "cancelled" ? "取消預約" : "更改人數"}</strong><small>{stamp(event.created_at)}・{event.seats} 人</small></div></div>)}</div></section>;
 }
