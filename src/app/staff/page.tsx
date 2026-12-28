@@ -1,15 +1,112 @@
 "use client";
+
 import Link from "next/link";
-import { useEffect,useState,type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LineLoginGate } from "@/components/line-login-gate";
 import styles from "../admin/page.module.css";
-type Shift={id:string;name:string;starts_at:string;ends_at:string;note:string};
-const stamp=(v:string)=>new Intl.DateTimeFormat("zh-TW",{timeZone:"Asia/Taipei",month:"numeric",day:"numeric",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(v));
-export default function Page(){return <LineLoginGate><Schedule/></LineLoginGate>}
-function Schedule(){
- const [month,setMonth]=useState(()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit"}).format(new Date()));const [shifts,setShifts]=useState<Shift[]>([]),[code,setCode]=useState(""),[needsBinding,setNeedsBinding]=useState(false),[error,setError]=useState(""),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
- const load=async()=>{setLoading(true);setError("");try{const r=await fetch(`/api/staff?month=${month}`);const data=await r.json();if(!r.ok){if(data.needsBinding){setNeedsBinding(true);return}throw new Error(data.error||"讀取失敗")}setNeedsBinding(false);setShifts(data.shifts)}catch(e){setError(e instanceof Error?e.message:"讀取失敗")}finally{setLoading(false)}};
- useEffect(()=>{void load()},[month]);
- const bind=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");try{const r=await fetch("/api/staff",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code.trim()})});const data=await r.json();if(!r.ok)throw new Error(data.error||"綁定失敗");setCode("");await load()}catch(e){setError(e instanceof Error?e.message:"綁定失敗")}finally{setBusy(false)}};
- return <main className={styles.page}><header className={styles.header}><Link href="/?view=member">PPBC 預約系統</Link><span>員工班表</span></header><section className={styles.panel}><h1>員工班表</h1>{error&&<p className={styles.error}>{error}</p>}{loading?<p>正在載入…</p>:needsBinding?<form onSubmit={bind}><p>請向管理員索取綁定碼，並使用自己的 LINE 帳號綁定。</p><label className={styles.field}>員工綁定碼<input required value={code} onChange={e=>setCode(e.target.value)} autoComplete="off"/></label><button className={styles.primaryButton} disabled={busy}>綁定 LINE</button></form>:<><label className={styles.field}>月份<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label><div className={styles.ruleList}>{shifts.length===0?<p>本月尚無班次。</p>:shifts.map(s=><div className={styles.ruleRow} key={s.id}><div><strong>{s.name}・{stamp(s.starts_at)}～{stamp(s.ends_at)}</strong>{s.note&&<small>{s.note}</small>}</div></div>)}</div></>}</section></main>
+
+type Shift = { id: string; staff_id: string; name: string; starts_at: string; ends_at: string; note: string | null };
+const local = (value: string) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value)).replace(" ", "T").slice(0, 16);
+const stamp = (value: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
+const moveMonth = (month: string, offset: number) => { const [year, m] = month.split("-").map(Number); const d = new Date(Date.UTC(year, m - 1 + offset, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; };
+const dayLabel = (date: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric", weekday: "long" }).format(new Date(`${date}T00:00:00Z`));
+const onDay = (shift: Shift, date: string) => local(shift.starts_at) < `${date}T24:00` && local(shift.ends_at) > `${date}T00:00`;
+
+export default function Page() { return <LineLoginGate><Schedule /></LineLoginGate>; }
+
+function Schedule() {
+  const [month, setMonth] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit" }).format(new Date()));
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [staffName, setStaffName] = useState("");
+  const [showNames, setShowNames] = useState(false);
+  const [selectedDate, setSelectedDate] = useState("");
+  const [code, setCode] = useState("");
+  const [needsBinding, setNeedsBinding] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      setLoading(true); setError("");
+      try {
+        const responses = await Promise.all([month, moveMonth(month, -1)].map(m => fetch(`/api/staff?month=${m}`, { signal: controller.signal })));
+        const [current, previous] = await Promise.all(responses.map(r => r.json()));
+        if (!responses[0].ok) { if (current.needsBinding) { setNeedsBinding(true); return; } throw new Error(current.error || "讀取失敗"); }
+        if (!responses[1].ok) throw new Error(previous.error || "讀取失敗");
+        if (!current.staff && !current.isAdmin) throw new Error("無法確認員工身分，請重新登入。");
+        setNeedsBinding(false);
+        setStaffName(current.staff?.name || "");
+        setShowNames(!current.staff);
+        const seen = new Set<string>();
+        const nextMonth = moveMonth(month, 1);
+        const items = ([...previous.shifts, ...current.shifts] as Shift[]).filter(s => {
+          if (seen.has(s.id)) return false;
+          seen.add(s.id);
+          return (!current.staff || String(s.staff_id) === String(current.staff.id)) && local(s.starts_at) < `${nextMonth}-01T00:00` && local(s.ends_at) > `${month}-01T00:00`;
+        }).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+        setShifts(items);
+      } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "讀取失敗"); }
+      finally { if (!controller.signal.aborted) setLoading(false); }
+    };
+    void load();
+    return () => controller.abort();
+  }, [month, refresh]);
+
+  const bind = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/staff", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: code.trim() }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "綁定失敗");
+      setCode(""); setRefresh(n => n + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : "綁定失敗"); }
+    finally { setBusy(false); }
+  };
+  const changeMonth = (value: string) => { if (value) { setSelectedDate(""); setMonth(value); } };
+  const [year, monthNumber] = month.split("-").map(Number);
+  const firstWeekday = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
+  const days = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const selectedShifts = selectedDate ? shifts.filter(s => onDay(s, selectedDate)) : [];
+
+  return <main className={styles.page}>
+    <header className={styles.header}><Link href="/?view=member">PPBC 預約系統</Link><span>員工班表</span></header>
+    <section className={styles.panel}>
+      <h1>{staffName ? `${staffName}的班表` : "員工班表"}</h1>
+      {error && <p className={styles.error}>{error}</p>}
+      {loading ? <p>正在載入…</p> : needsBinding ? <form onSubmit={bind}>
+        <p>請向管理員索取綁定碼，並使用自己的 LINE 帳號綁定。</p>
+        <label className={styles.field}>員工綁定碼<input required value={code} onChange={e => setCode(e.target.value)} autoComplete="off" /></label>
+        <button className={styles.primaryButton} disabled={busy}>綁定 LINE</button>
+      </form> : !error && <>
+        {showNames && <p className={styles.help}>管理員檢視所有員工班次。</p>}
+        <div className={styles.calendarNav}>
+          <button type="button" onClick={() => changeMonth(moveMonth(month, -1))} aria-label="上一個月">‹</button>
+          <label className={styles.field}>選擇月份<input type="month" value={month} onChange={e => changeMonth(e.target.value)} /></label>
+          <button type="button" onClick={() => changeMonth(moveMonth(month, 1))} aria-label="下一個月">›</button>
+        </div>
+        <p className={styles.help}>有圓點的日期表示有班次，點選日期可查看詳細時間。</p>
+        <div className={styles.staffCalendar}>
+          <div className={styles.weekdays}>{["日", "一", "二", "三", "四", "五", "六"].map(d => <span key={d}>{d}</span>)}</div>
+          <div className={styles.calendarGrid}>
+            {Array.from({ length: firstWeekday }, (_, i) => <span key={`empty-${i}`} />)}
+            {Array.from({ length: days }, (_, i) => {
+              const date = `${month}-${String(i + 1).padStart(2, "0")}`;
+              const hasShift = shifts.some(s => onDay(s, date));
+              return <button type="button" key={date} className={styles.calendarDay} onClick={() => setSelectedDate(date)} aria-label={`${dayLabel(date)}，${hasShift ? "有班次" : "沒有班次"}`}><span>{i + 1}</span>{hasShift && <span className={styles.calendarDots} aria-hidden="true"><span className={styles.calendarAllDot} /></span>}</button>;
+            })}
+          </div>
+        </div>
+        <h2>本月班次</h2>
+        <div className={styles.ruleList}>{shifts.length === 0 ? <p>本月尚無班次。</p> : shifts.map(s => <div className={styles.ruleRow} key={s.id}><div><strong>{showNames && `${s.name}・`}{stamp(s.starts_at)}～{stamp(s.ends_at)}</strong>{s.note && <small>{s.note}</small>}</div></div>)}</div>
+      </>}
+    </section>
+    {selectedDate && !loading && !error && <div className={styles.screenshotOverlay} onClick={() => setSelectedDate("")}><div className={styles.staffDayDialog} role="dialog" aria-modal="true" aria-label={`${dayLabel(selectedDate)}班次`} onClick={e => e.stopPropagation()}>
+      <h2>{dayLabel(selectedDate)}</h2>
+      {selectedShifts.length ? <div className={styles.ruleList}>{selectedShifts.map(s => <div className={styles.ruleRow} key={s.id}><div><strong>{showNames && `${s.name}・`}{stamp(s.starts_at)}～{stamp(s.ends_at)}</strong>{s.note && <small>{s.note}</small>}</div></div>)}</div> : <p>當天沒有排班。</p>}
+      <button type="button" className={styles.primaryButton} onClick={() => setSelectedDate("")}>關閉</button>
+    </div></div>}
+  </main>;
 }
