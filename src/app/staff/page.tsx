@@ -17,8 +17,7 @@ export default function Page() { return <LineLoginGate><Schedule /></LineLoginGa
 function Schedule() {
   const [month, setMonth] = useState(() => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit" }).format(new Date()));
   const [shifts, setShifts] = useState<Shift[]>([]);
-  const [staffName, setStaffName] = useState("");
-  const [showNames, setShowNames] = useState(false);
+  const [staffId, setStaffId] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
   const [code, setCode] = useState("");
   const [needsBinding, setNeedsBinding] = useState(false);
@@ -38,14 +37,13 @@ function Schedule() {
         if (!responses[1].ok) throw new Error(previous.error || "讀取失敗");
         if (!current.staff && !current.isAdmin) throw new Error("無法確認員工身分，請重新登入。");
         setNeedsBinding(false);
-        setStaffName(current.staff?.name || "");
-        setShowNames(!current.staff);
+        setStaffId(current.staff?.id ? String(current.staff.id) : "");
         const seen = new Set<string>();
         const nextMonth = moveMonth(month, 1);
         const items = ([...previous.shifts, ...current.shifts] as Shift[]).filter(s => {
           if (seen.has(s.id)) return false;
           seen.add(s.id);
-          return (!current.staff || String(s.staff_id) === String(current.staff.id)) && local(s.starts_at) < `${nextMonth}-01T00:00` && local(s.ends_at) > `${month}-01T00:00`;
+          return local(s.starts_at) < `${nextMonth}-01T00:00` && local(s.ends_at) > `${month}-01T00:00`;
         }).sort((a, b) => a.starts_at.localeCompare(b.starts_at));
         setShifts(items);
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "讀取失敗"); }
@@ -74,14 +72,14 @@ function Schedule() {
   return <main className={styles.page}>
     <header className={styles.header}><Link href="/?view=member">PPBC 預約系統</Link><span>員工班表</span></header>
     <section className={styles.panel}>
-      <h1>{staffName ? `${staffName}的班表` : "員工班表"}</h1>
+      <h1>員工班表</h1>
       {error && <p className={styles.error}>{error}</p>}
       {loading ? <p>正在載入…</p> : needsBinding ? <form onSubmit={bind}>
         <p>請向管理員索取綁定碼，並使用自己的 LINE 帳號綁定。</p>
         <label className={styles.field}>員工綁定碼<input required value={code} onChange={e => setCode(e.target.value)} autoComplete="off" /></label>
         <button className={styles.primaryButton} disabled={busy}>綁定 LINE</button>
       </form> : !error && <>
-        {showNames && <p className={styles.help}>管理員檢視所有員工班次。</p>}
+        <p className={styles.help}>顯示所有員工的班次；自己的班次會標示「我」。</p>
         <div className={styles.calendarNav}>
           <button type="button" onClick={() => changeMonth(moveMonth(month, -1))} aria-label="上一個月">‹</button>
           <label className={styles.field}>選擇月份<input type="month" value={month} onChange={e => changeMonth(e.target.value)} /></label>
@@ -100,12 +98,12 @@ function Schedule() {
           </div>
         </div>
         <h2>本月班次</h2>
-        <div className={styles.ruleList}>{shifts.length === 0 ? <p>本月尚無班次。</p> : shifts.map(s => <div className={styles.ruleRow} key={s.id}><div><strong>{showNames && `${s.name}・`}{stamp(s.starts_at)}～{stamp(s.ends_at)}</strong>{s.note && <small>{s.note}</small>}</div></div>)}</div>
+        <div className={styles.ruleList}>{shifts.length === 0 ? <p>本月尚無班次。</p> : shifts.map(s => <div className={styles.ruleRow} key={s.id}><div><strong>{s.name}{staffId && String(s.staff_id) === staffId ? "（我）" : ""}・{stamp(s.starts_at)}～{stamp(s.ends_at)}</strong>{s.note && <small>{s.note}</small>}</div></div>)}</div>
       </>}
     </section>
     {selectedDate && !loading && !error && <div className={styles.screenshotOverlay} onClick={() => setSelectedDate("")}><div className={styles.staffDayDialog} role="dialog" aria-modal="true" aria-label={`${dayLabel(selectedDate)}班次`} onClick={e => e.stopPropagation()}>
       <h2>{dayLabel(selectedDate)}</h2>
-      {selectedShifts.length ? <div className={styles.ruleList}>{selectedShifts.map(s => <div className={styles.ruleRow} key={s.id}><div><strong>{showNames && `${s.name}・`}{stamp(s.starts_at)}～{stamp(s.ends_at)}</strong>{s.note && <small>{s.note}</small>}</div></div>)}</div> : <p>當天沒有排班。</p>}
+      {selectedShifts.length ? <div className={styles.ruleList}>{selectedShifts.map(s => <div className={styles.ruleRow} key={s.id}><div><strong>{s.name}{staffId && String(s.staff_id) === staffId ? "（我）" : ""}・{stamp(s.starts_at)}～{stamp(s.ends_at)}</strong>{s.note && <small>{s.note}</small>}</div></div>)}</div> : <p>當天沒有排班。</p>}
       <button type="button" className={styles.primaryButton} onClick={() => setSelectedDate("")}>關閉</button>
     </div></div>}
   </main>;
