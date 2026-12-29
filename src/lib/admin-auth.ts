@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 
 const cookieName = "sports_booking_admin";
-const maxAge = 60 * 60 * 8;
+const maxAge = 60 * 60 * 24;
 
 type SessionPayload = { memberId: string; expiresAt: number };
 
