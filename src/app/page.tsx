@@ -21,9 +21,9 @@ function Home() {
   const stamp = (value: string) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
   return <>
     <main className="app-shell">
-      <header className="topbar"><Link className="brand" href="/?view=member"><img src="/ppbc-logo.png" width={36} height={36} alt="" style={{borderRadius:6,verticalAlign:"middle",marginRight:8}} />PPBC 籃球俱樂部</Link><nav><Link className="active" href="/?view=member">立即預約</Link><Link href="/my-bookings">我的預約</Link><Link href="/admin">管理後台</Link></nav></header>
-      <section className="hero"><p className="eyebrow">ONLINE BOOKING</p><h1>選擇場次，<em>立即報名。</em></h1><p>顯示未來 7 天、由管理員開放的預約場次。</p></section>
-      <section className="booking-card"><h2>近期可預約場次</h2>{!bookingEnabled && <p className="notice">目前暫停新增會員預約。已預約的會員仍可調整人數或前往「我的預約」取消。</p>}<div className="session-list">
+      <header className="topbar"><Link className="brand" href="/?view=member"><img src="/ppbc-logo.png" width={36} height={36} alt="" style={{borderRadius:6,verticalAlign:"middle",marginRight:8}} />PPBC 籃球俱樂部</Link><nav><Link className="active" href="/?view=member">預約場次</Link><Link href="/my-bookings">我的預約</Link><Link href="/admin">管理後台</Link></nav></header>
+      <section className="hero"><p className="eyebrow">ONLINE BOOKING</p><h1>{bookingEnabled ? <>選擇場次，<em>立即報名。</em></> : <>會員預約，<em>暫停開放。</em></>}</h1><p>{bookingEnabled ? "顯示未來 7 天、由管理員開放的預約場次。" : "目前不接受新增預約，既有預約仍可管理。"}</p></section>
+      <section className="booking-card"><h2>{bookingEnabled ? "近期可預約場次" : "近期場次"}</h2>{!bookingEnabled && <p className="notice">目前暫停新增會員預約。已預約的會員仍可調整人數或前往「我的預約」取消。</p>}<div className="session-list">
         {items.length === 0 ? <div className="empty-selection">未來 7 天尚未開放任何預約場次。</div> : items.map((session) => {
           const remaining = session.capacity === 0 ? 5 : Math.max(0, session.capacity - session.booked_seats);
           const allowed = Math.max(session.own_seats, session.capacity === 0 ? 5 : Math.min(5, remaining + session.own_seats));
