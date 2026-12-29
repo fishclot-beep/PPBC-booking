@@ -25,6 +25,10 @@ function Schedule() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [notificationLinked, setNotificationLinked] = useState<boolean | null>(null);
+  const [notificationCode, setNotificationCode] = useState("");
+  const [notificationMessage, setNotificationMessage] = useState("");
+  const [notificationBusy, setNotificationBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,6 +56,28 @@ function Schedule() {
     void load();
     return () => controller.abort();
   }, [month, refresh]);
+
+  const checkNotification = async () => {
+    try {
+      const response = await fetch("/api/staff/notification-link", { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setNotificationLinked(data.linked);
+      if (data.linked) setNotificationCode("");
+      setNotificationMessage("");
+    } catch { setNotificationMessage("無法確認通知綁定狀態，請稍後再試。"); }
+  };
+  useEffect(() => { if (staffId) void checkNotification(); }, [staffId]);
+  const makeNotificationCode = async () => {
+    setNotificationBusy(true); setNotificationMessage("");
+    try {
+      const response = await fetch("/api/staff/notification-link", { method: "POST" });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setNotificationCode(data.code);
+    } catch { setNotificationMessage("無法產生通知綁定碼，請稍後再試。"); }
+    finally { setNotificationBusy(false); }
+  };
 
   const bind = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setError("");
@@ -99,6 +125,15 @@ function Schedule() {
         </div>
         <h2>本月班次</h2>
         <div className={styles.ruleList}>{shifts.length === 0 ? <p>本月尚無班次。</p> : shifts.map(s => <div className={styles.ruleRow} key={s.id}><div><strong>{s.name}{staffId && String(s.staff_id) === staffId ? "（我）" : ""}・{stamp(s.starts_at)}～{stamp(s.ends_at)}</strong>{s.note && <small>{s.note}</small>}</div></div>)}</div>
+        {staffId && <section className={styles.closureForm}>
+          <h2>LINE 班表通知</h2>
+          <p>{notificationLinked === null ? "正在確認通知綁定狀態…" : notificationLinked ? "已綁定 LINE 通知。" : "尚未綁定 LINE 通知。"}</p>
+          <p className={styles.help}>請先加入「PPBC 爸爸籃球俱樂部」LINE 官方帳號（搜尋 ID：@569mvmbw），再產生綁定碼並傳送至該官方帳號。綁定碼 15 分鐘內有效，請勿轉傳。</p>
+          <button type="button" className={styles.primaryButton} disabled={notificationBusy} onClick={() => void makeNotificationCode()}>{notificationLinked ? "重新綁定通知" : "產生通知綁定碼"}</button>{" "}
+          <button type="button" onClick={() => void checkNotification()}>確認綁定狀態</button>
+          {notificationCode && <p>請傳送此綁定碼給官方帳號：<strong>{notificationCode}</strong>{" "}<button type="button" onClick={() => void navigator.clipboard.writeText(notificationCode).then(() => setNotificationMessage("已複製綁定碼。")).catch(() => setNotificationMessage("無法自動複製，請手動複製綁定碼。"))}>複製</button></p>}
+          {notificationMessage && <p role="status">{notificationMessage}</p>}
+        </section>}
       </>}
     </section>
     {selectedDate && !loading && !error && <div className={styles.screenshotOverlay} onClick={() => setSelectedDate("")}><div className={styles.staffDayDialog} role="dialog" aria-modal="true" aria-label={`${dayLabel(selectedDate)}班次`} onClick={e => e.stopPropagation()}>

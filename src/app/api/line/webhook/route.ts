@@ -34,7 +34,7 @@ async function handleEvent(event: LineEvent) {
     await fetch("https://api.line.me/v2/bot/message/reply", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}` },
-      body: JSON.stringify({ replyToken: event.replyToken, messages: [{ type: "text", text: "PPBC 管理通知已綁定完成。之後有預約異動會通知您。" }] }),
+      body: JSON.stringify({ replyToken: event.replyToken, messages: [{ type: "text", text: "PPBC LINE 通知已綁定完成。您可以回到系統繼續使用。" }] }),
       cache: "no-store",
     });
   }
