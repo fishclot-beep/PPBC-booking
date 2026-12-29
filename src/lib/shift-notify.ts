@@ -1,7 +1,8 @@
 import { db, ensureSessionSchema } from "@/lib/db";
 
 export type ShiftNotice = { staff_id: string; starts_at: string | Date; ends_at: string | Date; note: string };
-type Delivery = { shift: ShiftNotice; action: "新增" | "修改" | "刪除"; previous?: ShiftNotice };
+export type Delivery = { shift: ShiftNotice; action: "新增" | "修改" | "刪除"; previous?: ShiftNotice };
+export const shiftMonth = (value: string | Date) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit" }).format(new Date(value));
 const stamp = (value: string | Date) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 const period = (shift: ShiftNotice) => `${stamp(shift.starts_at)}～${stamp(shift.ends_at)}`;
 
