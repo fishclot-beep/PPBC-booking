@@ -4,6 +4,7 @@ import { db, ensureSessionSchema } from "@/lib/db";
 import { ensureStaffSchema } from "@/lib/staff";
 import { staffScheduleMessage } from "@/lib/staff-schedule-message";
 import { payrollPeriod, staffPayrollMessage } from "@/lib/staff-payroll-message";
+import { notifyPayrollQuestion } from "@/lib/payroll-question-notify";
 
 type LineEvent = { type: string; webhookEventId?: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { id?: string; type?: string; text?: string } };
 
@@ -93,7 +94,7 @@ async function handleEvent(event: LineEvent) {
         });
         if (!claimed) return;
         let result: string;
-        try { result = await notifyPayrollQuestion(staff[0].name, claimed.month, question); }
+        try { result = await notifyPayrollQuestion(staff[0].name, claimed.month, question) ? "您的問題已送出給管理員；如未收到回覆，請直接聯絡管理員。" : "管理員通知未能送出，請直接聯絡管理員反映，並重新提供您的問題。"; }
         catch { result = "管理員通知未能送出，請直接聯絡管理員反映，並重新提供您的問題。"; }
         await reply(event.replyToken, result);
         return;
@@ -115,20 +116,6 @@ async function handleEvent(event: LineEvent) {
     return true;
   });
   if (linked && event.replyToken) await reply(event.replyToken,"PPBC LINE 通知已綁定完成。您可以回到系統繼續使用。");
-}
-
-async function notifyPayrollQuestion(name: string, month: string, question: string) {
-  const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
-  // Payroll questions are private: deliver only to the designated manager's member account.
-  const payrollManagerId = "397b95e5-d7d2-4780-9210-f1971d74a293";
-  const admins = await db()<{ messaging_line_user_id: string }[]>`SELECT messaging_line_user_id FROM members WHERE id=${payrollManagerId}::uuid AND role='admin' AND is_blacklisted=false AND messaging_line_user_id IS NOT NULL AND messaging_line_user_id <> ''`;
-  if (!token || !admins.length) return "目前無法送出管理員通知，請直接聯絡管理員反映，並重新提供您的問題。";
-  const text = `【PPBC 員工薪資疑問】\n員工：${name}\n查詢月份：${month}\n問題：${question}`;
-  const results = await Promise.allSettled(admins.map(admin => fetch("https://api.line.me/v2/bot/message/push", { method:"POST", headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`}, body:JSON.stringify({to:admin.messaging_line_user_id,messages:[{type:"text",text}]}), cache:"no-store", signal:AbortSignal.timeout(5000) })));
-  const sent = results.filter(result => result.status === "fulfilled" && result.value.ok).length;
-  if (!sent) return "管理員通知未能送出，請直接聯絡管理員反映，並重新提供您的問題。";
-  if (sent < admins.length) return "您的問題已送出給部分管理員，但部分通知失敗；如未收到回覆，請直接聯絡管理員。";
-  return "您的問題已送出給管理員；如未收到回覆，請直接聯絡管理員。";
 }
 
 async function reply(replyToken:string,text:string,payrollQuestionButton = false) {
