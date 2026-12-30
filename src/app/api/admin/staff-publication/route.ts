@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin-auth";
 import { db, ensureSessionSchema } from "@/lib/db";
 import { ensureStaffSchema } from "@/lib/staff";
+import { formatShiftNoticeTime } from "@/lib/shift-notice-time";
 
 const validMonth = (m: unknown): m is string => typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 const fail = (e: unknown) => e instanceof Response ? e.status === 409 ? NextResponse.json({error:"班表正在發布中，請稍後再試。"},{status:409}) : new NextResponse(e.body, { status: e.status }) : NextResponse.json({ error: "操作失敗，請稍後再試。" }, { status: 500 });
-const stamp = (value: string | Date) => new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 
 export async function GET(request: Request) {
   try {
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
         const footer = "\n查看完整班表：https://ppbc-booking.vercel.app/staff";
         let text = header;
         for (const shift of own) {
-          const line = `${stamp(shift.starts_at)}～${stamp(shift.ends_at)}\n`;
+          const line = `${formatShiftNoticeTime(shift.starts_at,shift.ends_at)}\n`;
           if (text.length + line.length + footer.length > 4700) { text += `…共 ${own.length} 個班次，請至班表頁查看完整內容。\n`; break; }
           text += line;
         }
