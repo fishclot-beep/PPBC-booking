@@ -128,6 +128,7 @@ function Schedule() {
         {staffId && <section className={styles.closureForm}>
           <h2>LINE 班表通知</h2>
           <p>{notificationLinked === null ? "正在確認通知綁定狀態…" : notificationLinked ? "已綁定 LINE 通知。" : "尚未綁定 LINE 通知。"}</p>
+          <p className={styles.help}>完成通知綁定後，可在官方 LINE 一對一聊天傳送「班表」，取得自己當月的最新班次。</p>
           <p className={styles.help}>請先加入「PPBC 爸爸籃球俱樂部」LINE 官方帳號（搜尋 ID：@569mvmbw），再產生綁定碼並傳送至該官方帳號。綁定碼 15 分鐘內有效，請勿轉傳。</p>
           <button type="button" className={styles.primaryButton} disabled={notificationBusy} onClick={() => void makeNotificationCode()}>{notificationLinked ? "重新綁定通知" : "產生通知綁定碼"}</button>{" "}
           <button type="button" onClick={() => void checkNotification()}>確認綁定狀態</button>
