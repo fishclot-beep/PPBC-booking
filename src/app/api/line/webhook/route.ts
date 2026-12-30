@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db, ensureSessionSchema } from "@/lib/db";
 import { ensureStaffSchema } from "@/lib/staff";
 import { staffScheduleMessage } from "@/lib/staff-schedule-message";
+import { payrollPeriod, staffPayrollMessage } from "@/lib/staff-payroll-message";
 
 type LineEvent = { type: string; replyToken?: string; source?: { type?: string; userId?: string }; message?: { type?: string; text?: string } };
 
@@ -23,6 +24,22 @@ export async function POST(request: Request) {
 async function handleEvent(event: LineEvent) {
   const code = event.type === "message" && event.message?.type === "text" && event.message.text ? event.message.text.trim().toUpperCase() : "";
   const userId = event.source?.type === "user" ? event.source.userId : undefined;
+  if (code === "薪資" && userId && event.replyToken) {
+    const period = payrollPeriod(new Date());
+    if (!period.allowed) {
+      await reply(event.replyToken, "薪資試算開放於每月 1 日至 4 日查詢，請於開放時間再次傳送「薪資」。");
+      return;
+    }
+    await ensureStaffSchema();
+    const staff = await db()<{ id: string }[]>`SELECT e.id FROM staff_employees e JOIN members m ON m.id=e.member_id WHERE m.messaging_line_user_id=${userId} AND m.is_blacklisted=false LIMIT 2`;
+    if (staff.length !== 1) {
+      await reply(event.replyToken, "尚未確認您的員工通知綁定，請先至員工班表頁完成 LINE 通知綁定，或請管理員協助。\nhttps://ppbc-booking.vercel.app/staff");
+      return;
+    }
+    const shifts = await db()<{ starts_at: Date; ends_at: Date; hourly_rate: string | null }[]>`SELECT starts_at,ends_at,hourly_rate FROM staff_shifts WHERE staff_id=${staff[0].id} AND starts_at >= (${period.month+'-01'}::date::timestamp AT TIME ZONE 'Asia/Taipei') AND starts_at < ((${period.month+'-01'}::date + interval '1 month') AT TIME ZONE 'Asia/Taipei') ORDER BY starts_at,id`;
+    await reply(event.replyToken, staffPayrollMessage(period.month, shifts));
+    return;
+  }
   if (code === "班表" && userId && event.replyToken) {
     await ensureStaffSchema();
     const staff = await db()<{id:string}[]>`SELECT e.id FROM staff_employees e JOIN members m ON m.id=e.member_id WHERE m.messaging_line_user_id=${userId} AND m.is_blacklisted=false LIMIT 2`;
